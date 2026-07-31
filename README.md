@@ -2,6 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Status](https://img.shields.io/badge/status-in%20development-orange.svg)](#project-status)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21724603.svg)](https://doi.org/10.5281/zenodo.21724603)
 
 Fit Michaelis-Menten and substrate-inhibition (Haldane) enzyme kinetics models to initial-velocity data, with objective model selection (AIC), a built-in Lineweaver-Burk comparison, and a publication-ready report.
 
@@ -76,7 +77,7 @@ Early development (v0.1.0) — MVP scope: 2 models, CSV loader, AIC-based model 
 
 ## Citing this software
 
-If you use `enzyme-fit` in your research, please cite it — see [`CITATION.cff`](CITATION.cff) or run `enzyme-fit cite` for the formatted citation and BibTeX entry. A Zenodo DOI will be added after the first GitHub Release.
+If you use `enzyme-fit` in your research, please cite it — see [`CITATION.cff`](CITATION.cff) or run `enzyme-fit cite` for the formatted citation and BibTeX entry. DOI: [10.5281/zenodo.21724603](https://doi.org/10.5281/zenodo.21724603).
 
 ## Contributing and support
 

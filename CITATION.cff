@@ -11,6 +11,10 @@ authors:
     affiliation: "Laboratory of Nanotechnology and Nanomaterials, Faculty of Food Technology, University of Agriculture in Krakow, Al. Mickiewicza 21, 31-120 Krakow, Poland"
 license: MIT
 repository-code: "https://github.com/karenkhachatryan-lab/enzyme-fit"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.21724603"
+    description: "Archived version of enzyme-fit v0.1.0 on Zenodo."
 keywords:
   - enzyme kinetics
   - Michaelis-Menten
