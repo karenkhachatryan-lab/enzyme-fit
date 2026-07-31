@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+type: software
+title: "enzyme-fit: fitting Michaelis-Menten and substrate-inhibition enzyme kinetics models to initial-velocity data"
+version: 0.1.0
+date-released: "2026-07-31"
+authors:
+  - family-names: Khachatryan
+    given-names: Karen
+    orcid: "https://orcid.org/0000-0001-7823-5406"
+    affiliation: "Laboratory of Nanotechnology and Nanomaterials, Faculty of Food Technology, University of Agriculture in Krakow, Al. Mickiewicza 21, 31-120 Krakow, Poland"
+license: MIT
+repository-code: "https://github.com/karenkhachatryan-lab/enzyme-fit"
+keywords:
+  - enzyme kinetics
+  - Michaelis-Menten
+  - Haldane
+  - substrate inhibition
+  - Km
+  - Vmax
+  - biochemistry
+  - food science
