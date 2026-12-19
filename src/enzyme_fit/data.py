@@ -63,14 +63,16 @@ def load_kinetics_csv(path: str | Path) -> EnzymeKineticsData:
     substrate = df["substrate"].to_numpy(dtype=float)
     velocity = df["velocity"].to_numpy(dtype=float)
 
-    if np.any(substrate <= 0):
-        raise ValueError("substrate values must be strictly positive")
-    if np.any(velocity < 0):
-        raise ValueError("velocity values must be non-negative")
+    if not np.all(np.isfinite(substrate)) or np.any(substrate <= 0):
+        raise ValueError("substrate values must be finite and strictly positive")
+    if not np.all(np.isfinite(velocity)) or np.any(velocity < 0):
+        raise ValueError("velocity values must be finite and non-negative")
 
     velocity_std = None
     if STD_COLUMN in df.columns:
         velocity_std = df[STD_COLUMN].to_numpy(dtype=float)
+        if not np.all(np.isfinite(velocity_std)) or np.any(velocity_std <= 0):
+            raise ValueError("velocity_std values must be finite and strictly positive")
 
     return EnzymeKineticsData(
         substrate=substrate,

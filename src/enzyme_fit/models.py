@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
+import warnings
 
 import numpy as np
 from scipy.optimize import curve_fit
@@ -78,7 +80,7 @@ def _compute_metrics(y: np.ndarray, y_pred: np.ndarray, n_params: int) -> tuple[
     r2 = 1.0 - ss_res / ss_tot if ss_tot > 0 else float("nan")
     n = y.size
     rmse = float(np.sqrt(ss_res / n))
-    aic = n * np.log(ss_res / n) + 2 * n_params
+    aic = float("-inf") if ss_res == 0.0 else float(n * np.log(ss_res / n) + 2 * n_params)
     return r2, rmse, aic
 
 
@@ -88,10 +90,17 @@ def fit_model(data: EnzymeKineticsData, model_name: str) -> FitResult:
         raise ValueError(f"Unknown model '{model_name}'. Available: {list(MODEL_REGISTRY)}")
     spec = MODEL_REGISTRY[model_name]
 
+    fit_kwargs: dict = {}
+    if data.velocity_std is not None:
+        if not np.all(np.isfinite(data.velocity_std)) or np.any(data.velocity_std <= 0):
+            raise ValueError("velocity_std values must be finite and strictly positive")
+        fit_kwargs["sigma"] = data.velocity_std
+        fit_kwargs["absolute_sigma"] = True
+
     p0 = spec.p0(data)
     bounds = spec.bounds(data)
     popt, pcov = curve_fit(
-        spec.func, data.substrate, data.velocity, p0=p0, bounds=bounds, maxfev=20000
+        spec.func, data.substrate, data.velocity, p0=p0, bounds=bounds, maxfev=20000, **fit_kwargs
     )
     perr = np.sqrt(np.diag(pcov))
 
@@ -122,8 +131,6 @@ def fit_all(
         try:
             results.append(fit_model(data, name))
         except RuntimeError as exc:
-            import warnings
-
             warnings.warn(f"Model '{name}' failed to converge: {exc}")
     if not results:
         raise RuntimeError("No model converged on the given data")
@@ -131,9 +138,10 @@ def fit_all(
 
 
 def select_best_model(results: list[FitResult]) -> FitResult:
-    """Select the model with the lowest AIC. Both models here are fit on the
-    same full dataset, so AIC values are always directly comparable."""
-    return min(results, key=lambda r: r.aic)
+    """Select the model with the lowest AIC, breaking exact ties by fewest
+    parameters. Both models here are fit on the same full dataset, so AIC
+    values are always directly comparable."""
+    return min(results, key=lambda r: (r.aic, len(r.params)))
 
 
 def lineweaver_burk_fit(data: EnzymeKineticsData) -> dict[str, float]:
@@ -143,8 +151,22 @@ def lineweaver_burk_fit(data: EnzymeKineticsData) -> dict[str, float]:
     disproportionately weights low-velocity (high 1/v) points and is known to
     give systematically different Km/Vmax estimates than direct nonlinear
     regression on the same data."""
-    inv_s = 1.0 / data.substrate
-    inv_v = 1.0 / data.velocity
+    valid = (
+        np.isfinite(data.substrate)
+        & (data.substrate > 0)
+        & np.isfinite(data.velocity)
+        & (data.velocity > 0)
+    )
+    if not np.all(valid):
+        warnings.warn("Excluding non-positive or non-finite points from Lineweaver-Burk fit.")
+    substrate = data.substrate[valid]
+    velocity = data.velocity[valid]
+    if substrate.size < 2 or np.unique(substrate).size < 2:
+        raise ValueError(
+            "Lineweaver-Burk fit requires at least 2 distinct substrate concentrations with positive velocity."
+        )
+    inv_s = 1.0 / substrate
+    inv_v = 1.0 / velocity
     slope, intercept = np.polyfit(inv_s, inv_v, 1)
     vmax_lb = 1.0 / intercept if intercept != 0 else float("nan")
     km_lb = slope * vmax_lb
@@ -167,10 +189,17 @@ def classify_kinetics(best: FitResult, data: EnzymeKineticsData) -> str:
     ki = best.params.get("Ki")
     ki_err = best.param_errors.get("Ki", float("inf"))
     max_s = float(data.substrate.max())
-    if ki is None or ki_err >= ki or ki > 100 * max_s:
+    if (
+        ki is None
+        or not math.isfinite(ki)
+        or not math.isfinite(ki_err)
+        or ki_err >= ki
+        or ki > 100 * max_s
+    ):
+        ki_label = "None" if ki is None else f"{ki:.4g}"
         return (
             f"Haldane fit selected by AIC, but Ki is poorly constrained by this data "
-            f"(Ki={ki:.4g}); effectively indistinguishable from plain Michaelis-Menten "
+            f"(Ki={ki_label}); effectively indistinguishable from plain Michaelis-Menten "
             f"(Vmax/Km efficiency ratio = {efficiency:.4g})."
         )
 
