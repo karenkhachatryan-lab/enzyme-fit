@@ -15,6 +15,13 @@ from enzyme_fit.data import EnzymeKineticsData
 from enzyme_fit.models import FitResult, classify_kinetics, lineweaver_burk_fit
 
 _MODEL_COLORS = {"MichaelisMenten": "#1b9e77", "Haldane": "#8c2d8c"}
+_REPORT_SUFFIXES = {".pdf", ".png", ".svg", ".jpg", ".jpeg", ".json"}
+
+
+def _with_extension(output: Path, ext: str) -> Path:
+    if output.suffix.lower() in _REPORT_SUFFIXES:
+        return output.with_suffix(ext)
+    return output.with_name(output.name + ext)
 
 
 def build_figure(data: EnzymeKineticsData, results: list[FitResult], best: FitResult) -> plt.Figure:
@@ -54,15 +61,33 @@ def build_figure(data: EnzymeKineticsData, results: list[FitResult], best: FitRe
     )
 
     # Lineweaver-Burk diagnostic comparison (double-reciprocal plot).
-    lb = lineweaver_burk_fit(data)
-    inv_s = 1.0 / data.substrate
-    inv_v = 1.0 / data.velocity
-    ax_lb.scatter(inv_s, inv_v, color="black", zorder=5, label="1/v vs 1/[S]")
-    inv_s_smooth = np.linspace(0, inv_s.max() * 1.1, 50)
-    ax_lb.plot(
-        inv_s_smooth, lb["slope"] * inv_s_smooth + lb["intercept"], "--", color="firebrick",
-        label=f"LB linear fit (Km={lb['Km']:.4g}, Vmax={lb['Vmax']:.4g})",
+    lb_mask = (
+        np.isfinite(data.substrate)
+        & (data.substrate > 0)
+        & np.isfinite(data.velocity)
+        & (data.velocity > 0)
     )
+    if np.any(lb_mask):
+        inv_s = 1.0 / data.substrate[lb_mask]
+        inv_v = 1.0 / data.velocity[lb_mask]
+        ax_lb.scatter(inv_s, inv_v, color="black", zorder=5, label="1/v vs 1/[S]")
+        try:
+            lb = lineweaver_burk_fit(data)
+            inv_s_smooth = np.linspace(0, inv_s.max() * 1.1, 50)
+            ax_lb.plot(
+                inv_s_smooth, lb["slope"] * inv_s_smooth + lb["intercept"], "--", color="firebrick",
+                label=f"LB linear fit (Km={lb['Km']:.4g}, Vmax={lb['Vmax']:.4g})",
+            )
+        except ValueError as exc:
+            ax_lb.text(
+                0.5, 0.5, str(exc), transform=ax_lb.transAxes, ha="center", va="center",
+                fontsize=8, color="firebrick",
+            )
+    else:
+        ax_lb.text(
+            0.5, 0.5, "Lineweaver-Burk unavailable (no positive velocities).",
+            transform=ax_lb.transAxes, ha="center", va="center", fontsize=8, color="firebrick",
+        )
     ax_lb.axhline(1.0 / best.params["Vmax"], color=_MODEL_COLORS.get(best.model_name, "gray"), lw=1, alpha=0.6)
     ax_lb.set_xlabel("1 / [S]")
     ax_lb.set_ylabel("1 / v")
@@ -98,7 +123,7 @@ def save_report(
     fig = build_figure(data, results, best)
     saved = []
     for fmt in formats:
-        path = output.with_suffix(f".{fmt}")
+        path = _with_extension(output, f".{fmt}")
         fig.savefig(path, dpi=200, bbox_inches="tight")
         saved.append(path)
     plt.close(fig)
@@ -113,8 +138,11 @@ def export_json(
 ) -> Path:
     """Write fitted parameters, metrics, and the Lineweaver-Burk comparison to
     a JSON file for downstream use."""
-    output = Path(output).with_suffix(".json")
-    lb = lineweaver_burk_fit(data)
+    output = _with_extension(Path(output), ".json")
+    try:
+        lb = lineweaver_burk_fit(data)
+    except ValueError:
+        lb = {"Km": float("nan"), "Vmax": float("nan")}
     payload = {
         "enzyme_fit_version": __version__,
         "generated_at": datetime.now(timezone.utc).isoformat(),

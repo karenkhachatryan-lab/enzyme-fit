@@ -14,6 +14,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
+import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
@@ -209,6 +210,7 @@ class EnzymeFitApp(ctk.CTk):
 
     def _clear_plot(self) -> None:
         if self.canvas is not None:
+            plt.close(self.canvas.figure)
             self.canvas.get_tk_widget().destroy()
             self.canvas = None
 
@@ -246,7 +248,8 @@ class EnzymeFitApp(ctk.CTk):
         )
         if not path:
             return
-        stem = Path(path).with_suffix("")
+        target = Path(path)
+        stem = target.with_suffix("") if target.suffix.lower() in {".pdf", ".png"} else target
         saved = save_report(self.data, self.results, self.best, stem, formats=("pdf", "png"))
         messagebox.showinfo("Report saved", "Saved:\n" + "\n".join(str(p) for p in saved))
 
@@ -256,7 +259,8 @@ class EnzymeFitApp(ctk.CTk):
         path = filedialog.asksaveasfilename(defaultextension=".json", filetypes=[("JSON", "*.json")])
         if not path:
             return
-        stem = Path(path).with_suffix("")
+        target = Path(path)
+        stem = target.with_suffix("") if target.suffix.lower() == ".json" else target
         out = export_json(self.data, self.results, self.best, stem)
         messagebox.showinfo("JSON saved", f"Saved: {out}")
 
@@ -293,10 +297,24 @@ class EnzymeFitApp(ctk.CTk):
     def load_project_from(self, path: str | Path) -> None:
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
         d = payload["data"]
+        substrate = np.array(d["substrate"], dtype=float)
+        velocity = np.array(d["velocity"], dtype=float)
+        if substrate.size < 4:
+            raise ValueError(
+                f"At least 4 valid (substrate, velocity) data points are required; got {substrate.size}"
+            )
+        if not np.all(np.isfinite(substrate)) or np.any(substrate <= 0):
+            raise ValueError("substrate values must be finite and strictly positive")
+        if not np.all(np.isfinite(velocity)) or np.any(velocity < 0):
+            raise ValueError("velocity values must be finite and non-negative")
+        raw_std = d.get("velocity_std")
+        velocity_std = np.array(raw_std, dtype=float) if raw_std is not None else None
+        if velocity_std is not None and (not np.all(np.isfinite(velocity_std)) or np.any(velocity_std <= 0)):
+            raise ValueError("velocity_std values must be finite and strictly positive")
         data = EnzymeKineticsData(
-            substrate=np.array(d["substrate"], dtype=float),
-            velocity=np.array(d["velocity"], dtype=float),
-            velocity_std=np.array(d["velocity_std"], dtype=float) if d.get("velocity_std") else None,
+            substrate=substrate,
+            velocity=velocity,
+            velocity_std=velocity_std,
             source=Path(payload.get("source_file") or path),
         )
         self.csv_path = Path(payload.get("source_file") or path)
